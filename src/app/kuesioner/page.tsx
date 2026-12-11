@@ -53,7 +53,6 @@ export default function KuesionerPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ type: string; message: string } | null>(null);
-  const [progress, setProgress] = useState(0);
   const [pendingData, setPendingData] = useState<FormValues | null>(null);
   const [submitResult, setSubmitResult] = useState<SubmitResult | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -115,11 +114,11 @@ export default function KuesionerPage() {
       day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
     });
 
-  // Calculate progress
-  useEffect(() => {
-    const answered = watchJawaban?.filter((j) => j.tingkat_capaian > 0).length || 0;
-    setProgress(Math.round((answered / INSTRUMEN_PERTANYAAN.length) * 100));
-  }, [watchJawaban]);
+  // Hitung progress langsung dari watchJawaban (hindari useEffect karena react-hook-form
+  // mengembalikan referensi array yang sama saat mutasi field nested)
+  const answeredCount = watchJawaban?.filter((j) => Number(j.tingkat_capaian) > 0).length || 0;
+  const isAllAnswered = answeredCount === INSTRUMEN_PERTANYAAN.length;
+  const progress = Math.round((answeredCount / INSTRUMEN_PERTANYAAN.length) * 100);
 
   useEffect(() => {
     fetchKelembagaan();
@@ -144,7 +143,9 @@ export default function KuesionerPage() {
     if (submitResult) return; // sudah tersimpan, cegah submit ganda
 
     if (!data.kelembagaan_id) {
-      showToast('error', 'Silakan pilih Kelembagaan terlebih dahulu');
+      showToast('error', 'Silakan pilih Kelembagaan di bagian atas terlebih dahulu');
+      document.getElementById('kelembagaan-select')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('kelembagaan-select')?.focus();
       return;
     }
 
@@ -458,7 +459,7 @@ export default function KuesionerPage() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
         {/* Identitas Evaluasi */}
         <div className="card" style={{ marginBottom: 24 }}>
           <div className="card-header">
@@ -466,8 +467,8 @@ export default function KuesionerPage() {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label">Pilih Kelembagaan <span className="form-required">*</span></label>
-              <select className="form-select" {...register('kelembagaan_id')} required>
+              <label className="form-label" htmlFor="kelembagaan-select">Pilih Kelembagaan <span className="form-required">*</span></label>
+              <select id="kelembagaan-select" className="form-select" {...register('kelembagaan_id')}>
                 <option value="">-- Pilih Kelembagaan --</option>
                 {kelembagaanList.map((k) => (
                   <option key={k.id} value={k.id}>{k.nama}</option>
@@ -694,16 +695,18 @@ export default function KuesionerPage() {
         }}>
           <div>
             <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-              {progress === 100 ? '✅ Semua pertanyaan telah dijawab!' : `${watchJawaban?.filter(j => j.tingkat_capaian > 0).length || 0} dari ${INSTRUMEN_PERTANYAAN.length} pertanyaan dijawab`}
+              {isAllAnswered ? '✅ Semua pertanyaan telah dijawab!' : `${answeredCount} dari ${INSTRUMEN_PERTANYAAN.length} pertanyaan dijawab`}
             </p>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-              Pastikan semua jawaban dan bukti data dukung sudah benar sebelum submit
+            <p style={{ fontSize: 12, color: !watchKelembagaan && isAllAnswered ? '#eab308' : 'var(--text-muted)', margin: '4px 0 0' }}>
+              {!watchKelembagaan && isAllAnswered
+                ? '⚠️ Pilih Kelembagaan di bagian atas halaman sebelum submit'
+                : 'Pastikan semua jawaban dan bukti data dukung sudah benar sebelum submit'}
             </p>
           </div>
           <motion.button
             type="submit"
             className="btn btn-primary btn-lg"
-            disabled={submitting || progress < 100 || !!submitResult}
+            disabled={submitting || !isAllAnswered || !!submitResult}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
           >
